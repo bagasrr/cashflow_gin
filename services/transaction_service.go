@@ -20,6 +20,24 @@ func absInt64(n int64) int64 {
 	return n
 }
 
+func transactionBalanceImpact(catType models.CategoryType, amount int64) int64 {
+	abs := absInt64(amount)
+	if catType == models.CategoryExpense || catType == models.CategoryInvestment {
+		return -abs
+	}
+	return abs
+}
+
+func (s *transactionService) canUseCategory(ctx context.Context, userID uuid.UUID, cat *models.Category) (bool, error) {
+	if cat.UserID == nil && cat.GroupID == nil {
+		return true, nil
+	}
+	if cat.GroupID != nil {
+		return s.groupRepo.IsGroupMember(ctx, *cat.GroupID, userID)
+	}
+	return cat.UserID != nil && *cat.UserID == userID, nil
+}
+
 type TransactionService interface {
 	Create(ctx context.Context, userID uuid.UUID, input api.CreateTransactionReq) (*models.Transaction, error)
 	GetAll(ctx context.Context, userID uuid.UUID, role models.UserRole) (*[]models.Transaction, error)
@@ -99,14 +117,17 @@ func (s *transactionService) Create(ctx context.Context, userID uuid.UUID, input
 	if err != nil {
 		return nil, errors.New("category not found")
 	}
+	allowedCat, err := s.canUseCategory(ctx, userID, category)
+	if err != nil {
+		return nil, errors.New("failed to verify category access")
+	}
+	if !allowedCat {
+		return nil, errors.New("unauthorized: category does not belong to user")
+	}
 
 	// 3. LOGIKA AKUNTANSI MUTLAK (Pemisahan Fakta dan Dampak)
 	absoluteAmount := absInt64(input.Amount)
-
-	impactAmount := absoluteAmount
-	if category.Type == "EXPENSE" || category.Type == "INVESTMENT" {
-		impactAmount = -absoluteAmount // Dampak minus ke dompet
-	}
+	impactAmount := transactionBalanceImpact(category.Type, input.Amount)
 
 	// 4. PENGAMAN POINTER
 	var safeDescription string
@@ -190,10 +211,7 @@ func (s *transactionService) UpdateTransaction(ctx context.Context, userID, tran
 	}
 
 	// 1. TENTUKAN DAMPAK TRANSAKSI LAMA
-	oldImpact := transaction.Amount
-	if transaction.Category.Type == "EXPENSE" || transaction.Category.Type == "INVESTMENT" {
-		oldImpact = -transaction.Amount
-	}
+	oldImpact := transactionBalanceImpact(transaction.Category.Type, transaction.Amount)
 
 	// 2. TERAPKAN PERUBAHAN DATA TEKS & TANGGAL
 	if input.Title != "" {
@@ -219,6 +237,13 @@ func (s *transactionService) UpdateTransaction(ctx context.Context, userID, tran
 		if err != nil {
 			return nil, errors.New("bad request: kategori baru tidak ditemukan")
 		}
+		allowedCat, err := s.canUseCategory(ctx, userID, newCategory)
+		if err != nil {
+			return nil, errors.New("failed to verify category access")
+		}
+		if !allowedCat {
+			return nil, errors.New("unauthorized: category does not belong to user")
+		}
 
 		// Update memori sementara agar perhitungan delta di bawah tidak cacat
 		transaction.CategoryID = newCategory.ID
@@ -233,10 +258,7 @@ func (s *transactionService) UpdateTransaction(ctx context.Context, userID, tran
 	// 5. TENTUKAN DAMPAK TRANSAKSI BARU
 	// Karena transaction.Category udah di-update di atas (jika ada perubahan),
 	// Type yang dibaca di sini adalah Type yang 100% akurat.
-	newImpact := transaction.Amount
-	if transaction.Category.Type == "EXPENSE" || transaction.Category.Type == "INVESTMENT" {
-		newImpact = -transaction.Amount
-	}
+	newImpact := transactionBalanceImpact(transaction.Category.Type, transaction.Amount)
 
 	// 6. RUMUS DELTA MUTLAK
 	deltaAmount := newImpact - oldImpact
@@ -265,7 +287,7 @@ func (s *transactionService) SoftDeleteTransaction(ctx context.Context, userID, 
 		return errors.New("unauthorized: transaction does not belong to user")
 	}
 
-	deltaAmount := -transaction.Amount
+	deltaAmount := -transactionBalanceImpact(transaction.Category.Type, transaction.Amount)
 
 	// b. LEMPAR KE REPOSITORY
 	// Lihat baris ini! Kita mengambil transaction.WalletID dari objek yang baru aja kita cari.
@@ -333,6 +355,26 @@ func (s *transactionService) GetTransactionsByWallet(ctx context.Context, userID
 func (s *transactionService) BulkImportTransactions(ctx context.Context, userID uuid.UUID, req []api.BulkTransactionItemReq) error {
 	if len(req) == 0 {
 		return errors.New("data transaksi kosong")
+	}
+
+	checkedWallets := make(map[uuid.UUID]bool)
+	for _, item := range req {
+		if checkedWallets[item.WalletId] {
+			continue
+		}
+		wallet, err := s.walletRepo.FindByID(ctx, item.WalletId)
+		if err != nil {
+			return errors.New("wallet not found")
+		}
+		if wallet.GroupID != nil {
+			isMember, err := s.groupRepo.IsGroupMember(ctx, *wallet.GroupID, userID)
+			if err != nil || !isMember {
+				return errors.New("unauthorized: user is not a member of the group wallet")
+			}
+		} else if wallet.UserID == nil || *wallet.UserID != userID {
+			return errors.New("unauthorized: wallet does not belong to user")
+		}
+		checkedWallets[item.WalletId] = true
 	}
 
 	// 1. KUMPULKAN SEMUA NAMA KATEGORI UNIK (Hindari duplikasi memori)
@@ -407,10 +449,7 @@ func (s *transactionService) BulkImportTransactions(ctx context.Context, userID 
 			categoryID := categoryDict[key]
 
 			absoluteAmount := absInt64(int64(item.Amount))
-			impactAmount := absoluteAmount
-			if key.Type == "EXPENSE" || key.Type == "INVESTMENT" {
-				impactAmount = -absoluteAmount
-			}
+			impactAmount := transactionBalanceImpact(models.CategoryType(key.Type), absoluteAmount)
 			walletImpacts[item.WalletId] += impactAmount
 
 			var safeDescription string
@@ -427,7 +466,7 @@ func (s *transactionService) BulkImportTransactions(ctx context.Context, userID 
 				CategoryID:  categoryID,
 				Title:       item.Title,
 				Description: safeDescription,
-				Amount:      int64(item.Amount), // Atau bisa menggunakan absoluteAmount
+				Amount:      absoluteAmount,
 				Date:        item.Date,
 			})
 		}

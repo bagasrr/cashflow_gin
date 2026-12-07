@@ -29,7 +29,7 @@ func (s *dashboardService) GetSummary(ctx context.Context, userID uuid.UUID, par
 	}
 	isOwner := s.trRepo.IsOwner(ctx, userID, params.WalletId)
 	if !isOwner {
-		return nil, errors.New("Not Yours, Fuck Off")
+		return nil, errors.New("forbidden: wallet does not belong to user")
 	}
 	//now := time.Now()
 	//endDate := now

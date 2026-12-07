@@ -6,7 +6,6 @@ import (
 	"cashflow_gin/services"
 	"cashflow_gin/utils"
 	"context"
-	"fmt"
 	"log"
 	"strings"
 
@@ -240,7 +239,6 @@ func (c *CategoryAPI) GetMyCategories(ctx context.Context, request api.GetMyCate
 
 func (c *CategoryAPI) DeleteCategory(ctx context.Context, request api.DeleteCategoryRequestObject) (api.DeleteCategoryResponseObject, error) {
 	userId, _, err := utils.GetUserInfo(ctx)
-	fmt.Println("Requestor ID in handler : " + userId.String())
 	if err != nil {
 		return api.DeleteCategory400JSONResponse{
 			Message: utils.StringPtr("User Id not Found In The context, Please Login Frist"),
@@ -273,6 +271,13 @@ func (c *CategoryAPI) DeleteCategory(ctx context.Context, request api.DeleteCate
 
 func (c *CategoryAPI) GetCategoryById(ctx context.Context, request api.GetCategoryByIdRequestObject) (api.GetCategoryByIdResponseObject, error) {
 	requestorId, requestorRole, err := utils.GetUserInfo(ctx)
+	if err != nil {
+		return api.GetCategoryById401JSONResponse{
+			Status:  utils.BoolPtr(false),
+			Message: utils.StringPtr("Unauthorized"),
+			Errors:  utils.StringPtr("ERR : " + err.Error()),
+		}, nil
+	}
 	catId, err := uuid.Parse(request.Id)
 	if err != nil {
 		return api.GetCategoryById400JSONResponse{

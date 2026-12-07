@@ -5,7 +5,6 @@ import (
 	"cashflow_gin/repository"
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/google/uuid"
 )
@@ -43,9 +42,7 @@ func (s *userService) FindAllUser(ctx context.Context, userRole models.UserRole)
 
 func (s *userService) GetMyProfile(ctx context.Context, id uuid.UUID) (*models.User, error) {
 	user, err := s.repo.FindMyProfile(ctx, id)
-	fmt.Println(user)
 	if err != nil {
-		fmt.Println(err)
 		return nil, err
 	}
 
@@ -74,10 +71,6 @@ func (s *userService) UpdateUserByAdmin(ctx context.Context, requestorID uuid.UU
 	if requestor.UserRole != models.RoleAdmin && requestor.ID != targetUser.ID {
 		return nil, errors.New("forbidden: access denied")
 	}
-	//fmt.Println("TargetUser : ", targetUser)
-	//fmt.Println("Requestor : ", requestor)
-
-	fmt.Println("Password: ", targetUser.Password)
 
 	updatedUser, err := s.repo.UpdateUserByAdmin(ctx, targetUser)
 	if err != nil {

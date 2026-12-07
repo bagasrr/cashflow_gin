@@ -6,7 +6,6 @@ import (
 	"cashflow_gin/repository"
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/google/uuid"
 )
@@ -105,6 +104,13 @@ func (s *categoryService) Create(ctx context.Context, userID uuid.UUID, input ap
 			id, err := uuid.Parse(*input.GroupId)
 			if err != nil {
 				return nil, errors.New("invalid group id")
+			}
+			isGroupAdmin, err := s.groupRepo.IsGroupAdmin(ctx, id, userID)
+			if err != nil {
+				return nil, errors.New("failed to check group admin status")
+			}
+			if !isGroupAdmin {
+				return nil, errors.New("unauthorized: user is not an admin of the group")
 			}
 			category.GroupID = &id
 		}
@@ -223,14 +229,46 @@ func (s *categoryService) GetMine(ctx context.Context, userID uuid.UUID, params 
 	return categories, nil
 }
 
-func (s *categoryService) GetById(ctx context.Context, categoryID, reqId uuid.UUID, reqRole models.UserRole) (*models.Category, error) {
+func (s *categoryService) canMutateCategory(ctx context.Context, userID uuid.UUID, cat *models.Category) (bool, error) {
+	isSystemAdmin, err := s.userRepo.IsRoleAdmin(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	if isSystemAdmin {
+		return true, nil
+	}
+	if cat.UserID == nil && cat.GroupID == nil {
+		return false, nil
+	}
+	if cat.GroupID != nil {
+		return s.groupRepo.IsGroupAdmin(ctx, *cat.GroupID, userID)
+	}
+	return cat.UserID != nil && *cat.UserID == userID, nil
+}
 
+func (s *categoryService) GetById(ctx context.Context, categoryID, reqId uuid.UUID, reqRole models.UserRole) (*models.Category, error) {
 	category, err := s.repo.FindByID(ctx, categoryID)
 	if err != nil {
 		return nil, errors.New("category not found")
 	}
-	if *category.UserID != reqId || reqRole < models.RoleUser {
-		return nil, errors.New("user is not authorized to create category")
+
+	authorized := false
+	switch {
+	case category.UserID == nil && category.GroupID == nil:
+		authorized = true // system category is readable by authenticated users
+	case reqRole <= models.RoleModerator:
+		authorized = true
+	case category.GroupID != nil:
+		isMember, err := s.groupRepo.IsGroupMember(ctx, *category.GroupID, reqId)
+		if err != nil {
+			return nil, errors.New("failed to check group membership")
+		}
+		authorized = isMember
+	case category.UserID != nil:
+		authorized = *category.UserID == reqId
+	}
+	if !authorized {
+		return nil, errors.New("unauthorized: user is not allowed to view this category")
 	}
 
 	res := models.Category{
@@ -247,36 +285,36 @@ func (s *categoryService) GetById(ctx context.Context, categoryID, reqId uuid.UU
 }
 
 func (s *categoryService) UpdateById(ctx context.Context, userID, catId uuid.UUID, input api.UpdateCategoryReq) (*models.Category, error) {
-	fmt.Println("sampe ke service updatebyid")
 	category, err := s.repo.FindByID(ctx, catId)
 	if err != nil {
 		return nil, errors.New("category not found")
 	}
 
+	allowed, err := s.canMutateCategory(ctx, userID, category)
+	if err != nil {
+		return nil, errors.New("failed to verify category authorization")
+	}
+	if !allowed {
+		return nil, errors.New("unauthorized: user is not allowed to update this category")
+	}
+
 	category.Name = input.Name
 	category.Type = models.CategoryType(input.Type)
 
-	if category.GroupID != nil {
-		fmt.Println("Berhasil masuk ke validasi groupid != nil")
-		isGroupAdmin, err := s.groupRepo.IsGroupAdmin(ctx, *category.GroupID, userID)
-		if err != nil {
-			return nil, errors.New("failed to check group admin status")
-		}
-		if !isGroupAdmin {
-			return nil, errors.New("unauthorized: user is not an admin of the group")
-		}
-		fmt.Println("Validasi groupid != nil SELESAI")
-	}
-	if category.UserID != nil {
-		fmt.Println("MASUK VALIDA CAT.USERID != Nil")
-		if *category.UserID != userID {
-			return nil, errors.New("user is not authorized to update category")
-		}
-	}
 	if input.GroupId != nil {
 		groupID, err := uuid.Parse(*input.GroupId)
 		if err != nil {
 			return nil, errors.New("invalid group id")
+		}
+		isSystemAdmin, err := s.userRepo.IsRoleAdmin(ctx, userID)
+		if err != nil {
+			return nil, errors.New("failed to check user role")
+		}
+		if !isSystemAdmin {
+			isTargetGroupAdmin, err := s.groupRepo.IsGroupAdmin(ctx, groupID, userID)
+			if err != nil || !isTargetGroupAdmin {
+				return nil, errors.New("unauthorized: user is not an admin of the target group")
+			}
 		}
 		category.GroupID = &groupID
 	} else {
@@ -302,35 +340,17 @@ func (s *categoryService) UpdateById(ctx context.Context, userID, catId uuid.UUI
 }
 
 func (s *categoryService) DeleteById(ctx context.Context, userID, categoryID uuid.UUID) error {
-	// Flow Delete by id:
-	// 1. Cari Category berdasarkan id
-	// 2. Apakah itu categori milik group?
-	//    - Jika iya, apakah user adalah admin group tersebut?
-	//   	- Jika ya, boleh mendelete category tersebut
-	//   	- Jika tidak, return error unauthorized
-	//    - Jika tidak, apakah category tersebut milik user tersebut?
-	//   		- Jika ya, boleh mendelete category tersebut
-	//   		- Jika tidak, return error unauthorized
-	// 3. Jika salah satu kondisi di atas terpenuhi, lakukan soft delete pada category tersebut.
-
 	cat, err := s.repo.FindByID(ctx, categoryID)
 	if err != nil {
 		return errors.New("category not found")
 	}
 
-	if cat.GroupID != nil {
-		isGroupAdmin, err := s.groupRepo.IsGroupAdmin(ctx, *cat.GroupID, userID)
-		if err != nil {
-			return errors.New("failed to check group admin status")
-		}
-		if !isGroupAdmin {
-			return errors.New("unauthorized: user is not an admin of the group")
-		}
+	allowed, err := s.canMutateCategory(ctx, userID, cat)
+	if err != nil {
+		return errors.New("failed to verify category authorization")
 	}
-	fmt.Println("cat userID : " + cat.UserID.String())
-	fmt.Println("userID From hanlder : " + userID.String())
-	if *cat.UserID != userID {
-		return errors.New("unauthorized: user is not the owner of the category")
+	if !allowed {
+		return errors.New("unauthorized: user is not allowed to delete this category")
 	}
 
 	return s.repo.Delete(ctx, cat)

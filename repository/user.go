@@ -4,7 +4,6 @@ import (
 	"cashflow_gin/dto/request"
 	"cashflow_gin/models"
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -71,8 +70,6 @@ func (r *userRepository) FindMyProfile(ctx context.Context, id uuid.UUID) (*mode
 		// 2. Ambil User-nya (Query Utama bersih aja)
 		First(&user, "id = ?", id).Error
 
-	fmt.Println("result di repo : ", user)
-	fmt.Println("error di repo : ", err)
 	return &user, err
 }
 
@@ -111,18 +108,22 @@ func (r *userRepository) FindUserByID(ctx context.Context, userID uuid.UUID) (*m
 }
 
 func (r *userRepository) UpdateUser(ctx context.Context, user models.User) (*models.User, error) {
-	//err := r.db.WithContext(ctx).Save(&user).Error
-	err := r.db.WithContext(ctx).Model(user).Omit("id", "password").Save(&user).Error
-	return &user, err
+	if err := r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", user.ID).
+		Updates(map[string]interface{}{"username": user.Username, "email": user.Email}).Error; err != nil {
+		return nil, err
+	}
+	return r.FindUserByID(ctx, user.ID)
 }
 
 func (r *userRepository) UpdateUserByAdmin(ctx context.Context, user models.User) (*models.User, error) {
-	err := r.db.WithContext(ctx).Model(user).Omit("id").Save(&user).Error
-	return &user, err
+	return r.UpdateUser(ctx, user)
 }
 
 // untuk ganti role dengan cepat ke admin, maupun ke user
 func (r *userRepository) ChangeRole(ctx context.Context, user models.User) (*models.User, error) {
-	err := r.db.WithContext(ctx).Model(user).Omit("id").Save(&user).Error
-	return &user, err
+	if err := r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", user.ID).
+		Update("user_role", user.UserRole).Error; err != nil {
+		return nil, err
+	}
+	return r.FindUserByID(ctx, user.ID)
 }

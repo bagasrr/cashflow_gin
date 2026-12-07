@@ -2,12 +2,12 @@ package services
 
 import (
 	"cashflow_gin/api"
+	"cashflow_gin/config"
 	"cashflow_gin/models"
 	"cashflow_gin/repository"
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -48,7 +48,7 @@ func (s *authService) Login(ctx context.Context, input api.LoginReq) (string, er
 		"exp":       time.Now().Add(time.Hour * 24).Unix(), // Token berlaku 24 jam
 	})
 
-	tokenString, err := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
+	tokenString, err := token.SignedString([]byte(config.AppConfig.JWTSecret))
 	return tokenString, err
 }
 
@@ -100,27 +100,10 @@ func (s *authService) Register(ctx context.Context, input api.RegisterReq) (*mod
 		return nil, err
 	}
 
-	fmt.Println(createdUser)
 	return createdUser, nil
 }
 
-// ini harus make verif code ke email
+// ponytail: disabled until email/OTP verification is built in Phase 2
 func (s *authService) ForgotPassword(ctx context.Context, email, password string) error {
-
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return errors.New("error hashing password")
-	}
-
-	user, err := s.repo.FindUserForPasswordReset(ctx, email)
-	if err != nil {
-		return err
-	}
-	user.Password = string(hashedPassword)
-	upErr := s.repo.UpdatePassword(ctx, user)
-	if upErr != nil {
-		return err
-	}
-
-	return nil
+	return errors.New("password reset is temporarily disabled until email verification is implemented")
 }

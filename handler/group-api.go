@@ -227,6 +227,14 @@ func (c *GroupAPI) DeleteGroup(ctx context.Context, request api.DeleteGroupReque
 }
 
 func (c *GroupAPI) GetGroupById(ctx context.Context, request api.GetGroupByIdRequestObject) (api.GetGroupByIdResponseObject, error) {
+	userId, userRole, err := utils.GetUserInfo(ctx)
+	if err != nil {
+		return api.GetGroupById401JSONResponse{
+			Errors:  utils.StringPtr("Err Message : " + err.Error()),
+			Message: utils.StringPtr("Unauthorized"),
+			Status:  utils.BoolPtr(false),
+		}, nil
+	}
 	groupId, err := uuid.Parse(request.Id)
 	if err != nil {
 		return api.GetGroupById400JSONResponse{
@@ -235,7 +243,7 @@ func (c *GroupAPI) GetGroupById(ctx context.Context, request api.GetGroupByIdReq
 			Status:  utils.BoolPtr(false),
 		}, nil
 	}
-	group, err := c.Service.GetGroupByID(ctx, groupId)
+	group, err := c.Service.GetGroupByID(ctx, userId, userRole, groupId)
 	if err != nil {
 		return api.GetGroupById500JSONResponse{
 			Errors:  utils.StringPtr("Err Message : " + err.Error()),

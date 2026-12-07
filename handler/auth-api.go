@@ -39,8 +39,6 @@ func (a *AuthAPI) Register(ctx context.Context, req api.RegisterRequestObject) (
 		}, nil
 	}
 
-	fmt.Println("user di handler : ", user)
-
 	// 3. Mapping kembali ke Response YAML
 	var wallets []api.WalletRes
 	for _, wallet := range user.Wallets {
@@ -71,24 +69,18 @@ func (a *AuthAPI) Login(ctx context.Context, req api.LoginRequestObject) (api.Lo
 		Email:    req.Body.Email,
 		Password: req.Body.Password,
 	}
-	fmt.Println(req.Body.Email)
-	fmt.Println(req.Body.Password)
 
 	token, err := a.Service.Login(ctx, reqInput)
 	if err != nil {
-
-		return api.Login500JSONResponse{
+		return api.Login400JSONResponse{
 			Status:  utils.BoolPtr(false),
 			Message: utils.StringPtr("Email or Password is wrong"),
-			Errors:  utils.StringPtr("ERR: " + err.Error()),
 		}, nil
 	}
-	fmt.Println("token di handler : ", token)
 
 	// RAKIT COOKIE STRING SECARA MANUAL
-	// Format mutlak: Nama=Value; Max-Age=...; Path=/; Domain=...; HttpOnly
-	cookieString := fmt.Sprintf("token=%s; Max-Age=86400; Path=/; Domain=localhost; HttpOnly; SameSite=Lax", token)
-	// Catatan: Saat lu deploy ke server1.bagasrr.my.id, ganti Domain=localhost jadi Domain=bagasrr.my.id dan tambahkan tulisan ; Secure di ujungnya.
+	// Format mutlak: Nama=Value; Max-Age=...; Path=/; HttpOnly; SameSite=Lax
+	cookieString := fmt.Sprintf("token=%s; Max-Age=86400; Path=/; HttpOnly; SameSite=Lax", token)
 
 	return api.Login200JSONResponse{
 		// GAK ADA LAGI TOKEN DI BODY JSON
@@ -108,7 +100,7 @@ func (a *AuthAPI) ForgotPassword(ctx context.Context, req api.ForgotPasswordRequ
 		return api.ForgotPassword400JSONResponse{
 			Status:  utils.BoolPtr(false),
 			Message: utils.StringPtr(err.Error()),
-		}, err
+		}, nil
 	}
 
 	return api.ForgotPassword200JSONResponse{
@@ -166,7 +158,7 @@ func (c *AuthAPI) Logout(ctx context.Context, request api.LogoutRequestObject) (
 	// TAPI, kalau API lu memakai HttpOnly Cookie, buka komentar di bawah ini dan pastikan lu punya
 	// utilitas untuk mengakses Gin ResponseWriter dari context.
 
-	destroyCookieString := "token=; Max-Age=0; Path=/; Domain=localhost; HttpOnly; SameSite=Lax"
+	destroyCookieString := "token=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"
 
 	// 5. KEMBALIKAN RESPONS SUKSES MUTLAK LEWAT JALUR RESMI
 	return api.Logout200JSONResponse{

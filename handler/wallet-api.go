@@ -53,10 +53,24 @@ func (c *WalletAPI) CreatePersonalWallet(ctx context.Context, request api.Create
 }
 
 func (c *WalletAPI) CreateGroupWallet(ctx context.Context, request api.CreateGroupWalletRequestObject) (api.CreateGroupWalletResponseObject, error) {
+	userId, _, err := utils.GetUserInfo(ctx)
+	if err != nil {
+		return api.CreateGroupWallet401JSONResponse{
+			Message: utils.StringPtr("Unauthorized"),
+			Status:  utils.BoolPtr(false),
+			Errors:  utils.StringPtr("Err : " + err.Error()),
+		}, nil
+	}
+	if request.Body == nil || request.Body.GroupId == nil {
+		return api.CreateGroupWallet400JSONResponse{
+			Message: utils.StringPtr("groupId is required"),
+			Status:  utils.BoolPtr(false),
+		}, nil
+	}
 	groupId, err := uuid.Parse(*request.Body.GroupId)
 	if err != nil {
 		return api.CreateGroupWallet400JSONResponse{
-			Message: utils.StringPtr("Cannot get Context"),
+			Message: utils.StringPtr("Invalid groupId format"),
 			Status:  utils.BoolPtr(false),
 			Errors:  utils.StringPtr("Err : " + err.Error()),
 		}, nil
@@ -69,7 +83,7 @@ func (c *WalletAPI) CreateGroupWallet(ctx context.Context, request api.CreateGro
 	wallet.Balance = 0
 	wallet.Currency = "IDR"
 
-	createWallet, err := c.Service.CreateGroupWallet(ctx, wallet)
+	createWallet, err := c.Service.CreateGroupWallet(ctx, userId, wallet)
 	if err != nil {
 		return api.CreateGroupWallet500JSONResponse{
 			Message: utils.StringPtr("Cannot Create Wallet"),
@@ -80,7 +94,7 @@ func (c *WalletAPI) CreateGroupWallet(ctx context.Context, request api.CreateGro
 	var res api.WalletRes
 	res.Id = createWallet.ID.String()
 	res.Name = createWallet.Name
-	res.GroupId = nil
+	res.GroupId = utils.UUIDPtrToStringPtr(createWallet.GroupID)
 	res.Balance = createWallet.Balance
 	return api.CreateGroupWallet201JSONResponse{
 		Status:  utils.BoolPtr(true),

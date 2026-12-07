@@ -166,7 +166,7 @@ func (u *UserAPI) FindUserById(ctx context.Context, request api.FindUserByIdRequ
 }
 
 func (u *UserAPI) UpdateUser(ctx context.Context, request api.UpdateUserRequestObject) (api.UpdateUserResponseObject, error) {
-	requestorId, requestorRole, err := utils.GetUserInfo(ctx)
+	requestorId, _, err := utils.GetUserInfo(ctx)
 	if err != nil {
 		return api.UpdateUser500JSONResponse{
 			Status:  utils.BoolPtr(false),
@@ -185,14 +185,12 @@ func (u *UserAPI) UpdateUser(ctx context.Context, request api.UpdateUserRequestO
 		}, nil
 	}
 	req := request.Body
-	userRole := requestorRole
 	targetUser := models.User{
 		Base: models.Base{
 			ID: targetID,
 		},
 		Username: req.Username,
 		Email:    req.Email,
-		UserRole: userRole,
 	}
 
 	res, err := u.Service.UpdateUserByAdmin(ctx, requestorId, targetUser)
@@ -323,7 +321,7 @@ func (u *UserAPI) ChangeRoleToUser(ctx context.Context, req api.ChangeRoleToUser
 	res.UserRole = targetUser.UserRole.String()
 
 	return api.ChangeRoleToUser200JSONResponse{
-		Message: utils.StringPtr("Change Role To Admin Successfully"),
+		Message: utils.StringPtr("Change Role To User Successfully"),
 		Status:  utils.BoolPtr(true),
 		Data:    &res,
 	}, nil

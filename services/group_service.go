@@ -15,7 +15,7 @@ type GroupService interface {
 	GetAllGroups(ctx context.Context, limit, offset int) (*[]models.Group, int64, error)
 
 	GetMyGroups(ctx context.Context, limit, offset int, userId uuid.UUID) (*[]models.Group, int64, error)
-	GetGroupByID(ctx context.Context, groupID uuid.UUID) (*models.Group, error)
+	GetGroupByID(ctx context.Context, userID uuid.UUID, userRole models.UserRole, groupID uuid.UUID) (*models.Group, error)
 	UpdateGroup(ctx context.Context, userID, groupID uuid.UUID, input *api.UpdateGroupReq) (*models.Group, error)
 	DeleteGroup(ctx context.Context, userId, groupID uuid.UUID) error
 
@@ -119,8 +119,17 @@ func (s *groupService) GetMyGroups(ctx context.Context, limit, offset int, userI
 	return groups, totalData, nil
 }
 
-func (s *groupService) GetGroupByID(ctx context.Context, groupID uuid.UUID) (*models.Group, error) {
-	// Implementasi logika untuk mendapatkan grup berdasarkan ID
+func (s *groupService) GetGroupByID(ctx context.Context, userID uuid.UUID, userRole models.UserRole, groupID uuid.UUID) (*models.Group, error) {
+	if userRole != models.RoleAdmin {
+		isMember, err := s.repo.IsGroupMember(ctx, groupID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !isMember {
+			return nil, errors.New("forbidden: you are not a member of this group")
+		}
+	}
+
 	group, err := s.repo.GetGroupByID(ctx, groupID)
 	if err != nil {
 		return nil, err

@@ -52,6 +52,12 @@ func LoadConfig() {
 	if err := viper.Unmarshal(&AppConfig); err != nil {
 		log.Fatalf("Gagal unmarshal config: %v", err)
 	}
+	if AppConfig.JWTSecret == "" {
+		AppConfig.JWTSecret = os.Getenv("JWT_SECRET")
+	}
+	if AppConfig.JWTSecret == "" {
+		log.Fatalf("JWT_SECRET is not configured")
+	}
 
 	log.Printf("✅ Config berhasil diload untuk environment: %s", env)
 }

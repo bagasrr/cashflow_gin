@@ -13,7 +13,7 @@ import (
 
 type WalletService interface {
 	CreatePersonalWallet(ctx context.Context, wallet models.Wallet) (*models.Wallet, error)
-	CreateGroupWallet(ctx context.Context, wallet models.Wallet) (*models.Wallet, error)
+	CreateGroupWallet(ctx context.Context, userID uuid.UUID, wallet models.Wallet) (*models.Wallet, error)
 	GetAll(ctx context.Context) (*[]models.Wallet, error)
 	GetWalletByID(ctx context.Context, userID, walletID uuid.UUID) (*models.Wallet, error)
 	GetMine(ctx context.Context, userID uuid.UUID, limit, offset int) ([]models.Wallet, int64, error)
@@ -48,14 +48,20 @@ func (s *walletService) CreatePersonalWallet(ctx context.Context, wallet models.
 
 }
 
-func (s *walletService) CreateGroupWallet(ctx context.Context, wallet models.Wallet) (*models.Wallet, error) {
+func (s *walletService) CreateGroupWallet(ctx context.Context, userID uuid.UUID, wallet models.Wallet) (*models.Wallet, error) {
+	if wallet.GroupID == nil {
+		return nil, errors.New("groupId is required")
+	}
+	isAdmin, err := s.groupRepo.IsGroupAdmin(ctx, *wallet.GroupID, userID)
+	if err != nil || !isAdmin {
+		return nil, errors.New("forbidden: only group admin can create a group wallet")
+	}
 
 	createdWallet, err := s.walletRepo.CreateWallet(ctx, wallet)
 	if err != nil {
 		return nil, err
 	}
 	return createdWallet, nil
-
 }
 
 func (s *walletService) GetAll(ctx context.Context) (*[]models.Wallet, error) {

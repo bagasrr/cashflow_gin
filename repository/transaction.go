@@ -188,6 +188,8 @@ func (r *transactionRepository) GetTransactionsByWallet(ctx context.Context, use
 		orderColumn = "transactions.title"
 	case "description":
 		orderColumn = "transactions.description"
+	case "created_at":
+		orderColumn = "transactions.created_at"
 	case "updated_at":
 		orderColumn = "transactions.updated_at"
 	default:

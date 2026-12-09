@@ -49,6 +49,7 @@ func (c *TransactionAPI) GetTransactions(ctx context.Context, request api.GetTra
 			Title:       trx.Title,
 			Description: desc,
 			Date:        trx.Date,
+			IsTransfer:  utils.BoolPtr(trx.IsTransfer),
 			Category: api.CategoryRes{
 				Id:   trx.Category.ID.String(),
 				Name: trx.Category.Name,
@@ -105,6 +106,7 @@ func (c *TransactionAPI) CreateTransaction(ctx context.Context, req api.CreateTr
 		Amount:      newTrx.Amount,
 		Description: desc,
 		Date:        newTrx.Date,
+		IsTransfer:  utils.BoolPtr(newTrx.IsTransfer),
 		Category: api.CategoryRes{
 			Id:   newTrx.Category.ID.String(),
 			Name: newTrx.Category.Name,
@@ -166,6 +168,7 @@ func (c *TransactionAPI) FindTransactionById(ctx context.Context, request api.Fi
 		Title:       trx.Title,
 		Description: desc,
 		Date:        trx.Date,
+		IsTransfer:  utils.BoolPtr(trx.IsTransfer),
 		Category: api.CategoryRes{
 			Id:   trx.Category.ID.String(),
 			Name: trx.Category.Name,
@@ -226,6 +229,7 @@ func (c *TransactionAPI) UpdateTransaction(ctx context.Context, request api.Upda
 		Title:       updatedTrx.Title,
 		Description: desc,
 		Date:        updatedTrx.Date,
+		IsTransfer:  utils.BoolPtr(updatedTrx.IsTransfer),
 		Category: api.CategoryRes{
 			Id:   updatedTrx.Category.ID.String(),
 			Name: updatedTrx.Category.Name,

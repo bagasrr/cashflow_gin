@@ -136,6 +136,13 @@ func (c *WalletAPI) DeleteWallet(ctx context.Context, request api.DeleteWalletRe
 
 func (c *WalletAPI) GetWalletById(ctx context.Context, request api.GetWalletByIdRequestObject) (api.GetWalletByIdResponseObject, error) {
 	userId, _, err := utils.GetUserInfo(ctx)
+	if err != nil {
+		return api.GetWalletById401JSONResponse{
+			Status:  utils.BoolPtr(false),
+			Message: utils.StringPtr("Unauthorized"),
+			Errors:  utils.StringPtr("Err : " + err.Error()),
+		}, nil
+	}
 	walletId, err := uuid.Parse(request.Id)
 	if err != nil {
 		return api.GetWalletById400JSONResponse{
@@ -159,6 +166,8 @@ func (c *WalletAPI) GetWalletById(ctx context.Context, request api.GetWalletById
 			Title:       v.Title,
 			Amount:      v.Amount,
 			Description: &v.Description,
+			Date:        v.Date,
+			IsTransfer:  utils.BoolPtr(v.IsTransfer),
 			Category: api.CategoryRes{
 				Id:   v.Category.ID.String(),
 				Name: v.Category.Name,
@@ -242,11 +251,12 @@ func (c *WalletAPI) GetMyWallets(ctx context.Context, request api.GetMyWalletsRe
 
 			// C. TEMPELKAN KE WADAH TRANSAKSI
 			trxRes = append(trxRes, api.TransactionRes{
-				Id:       t.ID.String(),
-				Title:    t.Title,
-				Amount:   t.Amount,
-				Date:     t.Date, // KITA BUKA MUTLAK AGAR TIDAK 0001-01-01
-				Category: catRes, // Objek kategori yang sudah aman
+				Id:         t.ID.String(),
+				Title:      t.Title,
+				Amount:     t.Amount,
+				Date:       t.Date, // KITA BUKA MUTLAK AGAR TIDAK 0001-01-01
+				IsTransfer: utils.BoolPtr(t.IsTransfer),
+				Category:   catRes, // Objek kategori yang sudah aman
 
 				// User: userRes,  // Buka ini kalau struct TransactionRes lu butuh data user
 			})
@@ -336,19 +346,20 @@ func (c *WalletAPI) UpdateWallet(ctx context.Context, request api.UpdateWalletRe
 
 func (c *WalletAPI) GetWalletChartData(ctx context.Context, request api.GetWalletChartDataRequestObject) (api.GetWalletChartDataResponseObject, error) {
 	userId, _, err := utils.GetUserInfo(ctx)
-
 	if err != nil {
-		return api.GetWalletChartData200JSONResponse{
+		return api.GetWalletChartData401JSONResponse{
 			Status:  utils.BoolPtr(false),
-			Message: utils.StringPtr("Cannot get Context"),
+			Message: utils.StringPtr("Unauthorized"),
+			Errors:  utils.StringPtr("Err : " + err.Error()),
 		}, nil
 	}
 
 	walletId, err := uuid.Parse(request.Id)
 	if err != nil {
-		return api.GetWalletChartData200JSONResponse{
+		return api.GetWalletChartData400JSONResponse{
 			Status:  utils.BoolPtr(false),
 			Message: utils.StringPtr("Invalid wallet ID format"),
+			Errors:  utils.StringPtr("Err : " + err.Error()),
 		}, nil
 	}
 
@@ -356,9 +367,10 @@ func (c *WalletAPI) GetWalletChartData(ctx context.Context, request api.GetWalle
 	// Lalu panggil service -> repo
 	points, err := c.Service.GetWalletChartData(ctx, userId, walletId, request.Params)
 	if err != nil {
-		return api.GetWalletChartData200JSONResponse{
+		return api.GetWalletChartData500JSONResponse{
 			Status:  utils.BoolPtr(false),
 			Message: utils.StringPtr("Get Chart Data Failed"),
+			Errors:  utils.StringPtr("Err : " + err.Error()),
 		}, nil
 	}
 
@@ -394,11 +406,18 @@ func (h *WalletAPI) GetWalletTransactions(ctx context.Context, request api.GetWa
 	if err != nil {
 		return api.GetWalletTransactions400JSONResponse{
 			Status:  utils.BoolPtr(false),
-			Message: utils.StringPtr("Cannot get user id"),
+			Message: utils.StringPtr("Invalid wallet id"),
 			Errors:  utils.StringPtr("ERR : " + err.Error()),
 		}, nil
 	}
-	page, limit, offset := utils.ValidatePagination(*request.Params.Page, *request.Params.Limit)
+	reqPage, reqLimit := 1, 10
+	if request.Params.Page != nil {
+		reqPage = *request.Params.Page
+	}
+	if request.Params.Limit != nil {
+		reqLimit = *request.Params.Limit
+	}
+	page, limit, offset := utils.ValidatePagination(reqPage, reqLimit)
 	// 3. Panggil Service
 	transactions, totalData, err := h.TransactionService.GetTransactionsByWallet(ctx, userId, walletId, request.Params, page, limit, offset)
 	if err != nil {
@@ -417,6 +436,7 @@ func (h *WalletAPI) GetWalletTransactions(ctx context.Context, request api.GetWa
 			Title:       trx.Title,
 			Date:        trx.Date,
 			Description: &trx.Description,
+			IsTransfer:  utils.BoolPtr(trx.IsTransfer),
 			Category: api.CategoryRes{
 				Id:   trx.Category.ID.String(),
 				Name: trx.Category.Name,

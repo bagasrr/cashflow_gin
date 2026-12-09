@@ -109,7 +109,7 @@ func (c *GroupAPI) GetMyGroups(ctx context.Context, request api.GetMyGroupsReque
 	}
 
 	page, limit, offset := utils.ValidatePagination(request.Params.Page, request.Params.Limit)
-	myGroups, totalData, err := c.Service.GetMyGroups(ctx, page, offset, userId)
+	myGroups, totalData, err := c.Service.GetMyGroups(ctx, limit, offset, userId)
 
 	if err != nil {
 		return api.GetMyGroups500JSONResponse{
@@ -135,7 +135,7 @@ func (c *GroupAPI) GetMyGroups(ctx context.Context, request api.GetMyGroupsReque
 		Data:    &res,
 		Status:  utils.BoolPtr(true),
 		Meta: &api.PaginationMeta{
-			CurrentPage: utils.IntPtr(limit),
+			CurrentPage: utils.IntPtr(page),
 			TotalPages:  utils.IntPtr(totalPages),
 			TotalItems:  utils.IntPtr(int(totalData)),
 		},

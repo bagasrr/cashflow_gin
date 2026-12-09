@@ -32,8 +32,8 @@ func (c *DashboardAPI) GetDashboardSummary(ctx context.Context, request api.GetD
 		}, nil
 	}
 
-	// 3. KALKULASI MUTLAK DI MEMORI (Bukan di DB)
-	totalCashflow := summary.TotalInflow - summary.TotalOutflow - summary.TotalInvestment
+	// 3. KALKULASI MUTLAK DI MEMORI (INVESTMENT sebagai tabungan/alokasi aset, tidak memotong cashflow)
+	totalCashflow := summary.TotalInflow - summary.TotalOutflow
 
 	// 4. Return ke OpenAPI Response
 	return api.GetDashboardSummary200JSONResponse{

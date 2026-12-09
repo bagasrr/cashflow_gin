@@ -18,6 +18,7 @@ type Transaction struct {
 	Amount      int64     `gorm:"type:bigint" json:"amount"`
 	Description string    `gorm:"type:varchar(255)" json:"description"`
 	Date        time.Time `json:"date"`
+	IsTransfer  bool      `gorm:"not null;default:false" json:"is_transfer"`
 
 	User     User     `gorm:"foreignKey:UserID"`
 	Wallet   Wallet   `gorm:"foreignKey:WalletID"`

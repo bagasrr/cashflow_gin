@@ -310,8 +310,9 @@ func (s *walletService) TransferBalance(ctx context.Context, userID, fromWalletI
 		Amount:      amount,
 		Description: notes,
 		Date:        time.Now(),
+		IsTransfer:  true,
 	}
-	
+
 	incomeTrx := &models.Transaction{
 		UserID:      userID,
 		WalletID:    toWalletID,
@@ -320,6 +321,7 @@ func (s *walletService) TransferBalance(ctx context.Context, userID, fromWalletI
 		Amount:      amount,
 		Description: notes,
 		Date:        time.Now(),
+		IsTransfer:  true,
 	}
 
 	return s.walletRepo.TransferBalance(ctx, expenseTrx, incomeTrx)

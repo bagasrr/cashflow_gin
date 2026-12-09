@@ -33,7 +33,7 @@ func (r *dashboardRepository) GetDashboardSummary(ctx context.Context, userID uu
             COALESCE(SUM(CASE WHEN categories.type = 'INVESTMENT' THEN transactions.amount ELSE 0 END), 0) as total_investment
         `).
 		Joins("JOIN categories ON categories.id = transactions.category_id").
-		Where("transactions.user_id = ? AND transactions.deleted_at IS NULL and transactions.wallet_id = ?", userID, walletId).
+		Where("transactions.user_id = ? AND transactions.deleted_at IS NULL AND transactions.wallet_id = ? AND transactions.is_transfer = FALSE", userID, walletId).
 
 		// EKSEKUSI MUTLAK: Kunci gembok waktunya di sini
 		Where("transactions.date >= ? AND transactions.date <= ?", startDate, endDate).

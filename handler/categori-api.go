@@ -88,6 +88,13 @@ func (c *CategoryAPI) GetSystemCategories(ctx context.Context, request api.GetSy
 		}, nil
 	}
 	cat, totalItems, err := c.Service.GetSystemCategories(ctx, limitValue, pageValue)
+	if err != nil {
+		return api.GetSystemCategories500JSONResponse{
+			Status:  utils.BoolPtr(false),
+			Errors:  utils.StringPtr("ERR : " + err.Error()),
+			Message: utils.StringPtr("Failed to get system categories"),
+		}, nil
+	}
 
 	var res []api.CategoryRes
 	for _, v := range *cat {

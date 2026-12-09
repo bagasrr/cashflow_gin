@@ -47,7 +47,8 @@ components:
           format: uuid
           example: "123e4567-e89b-12d3-a456-426614174001"
         amount:
-          type: number
+          type: integer
+          format: int64
           example: 50000
         notes:
           type: string
@@ -288,7 +289,6 @@ components:
       type: object
       required:
         - name
-        - currency
       properties:
         name:
           type: string
@@ -358,6 +358,9 @@ components:
           $ref: "#/components/schemas/CategoryRes"
         user:
           $ref: "#/components/schemas/UserRes"
+        is_transfer:
+          type: boolean
+          example: false
 
     TxWithWallet:
       allOf:
@@ -482,7 +485,8 @@ components:
         title:
           type: string
         amount:
-          type: number
+          type: integer
+          format: int64
         description:
           type: string
           example: "Description of transaction"

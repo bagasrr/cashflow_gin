@@ -4,10 +4,12 @@ import (
 	"cashflow_gin/models"
 	"cashflow_gin/utils"
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type WalletRepository interface {
@@ -167,7 +169,7 @@ func (r *walletRepository) GetWalletChartData(ctx context.Context, userID, walle
             COALESCE(SUM(CASE WHEN categories.type = 'INVESTMENT' THEN transactions.amount ELSE 0 END), 0) as total_investment
         `).
 		Joins("JOIN categories ON categories.id = transactions.category_id").
-		Where("transactions.user_id = ? AND transactions.wallet_id = ? AND transactions.deleted_at IS NULL", userID, walletID).
+		Where("transactions.user_id = ? AND transactions.wallet_id = ? AND transactions.deleted_at IS NULL AND transactions.is_transfer = FALSE", userID, walletID).
 		Where("transactions.date >= ? AND transactions.date <= ?", startDate, endDate).
 		Group("transactions.date::date").
 		Order("transactions.date::date ASC"). // Urutkan dari tanggal tertua ke terbaru untuk grafik
@@ -178,6 +180,27 @@ func (r *walletRepository) GetWalletChartData(ctx context.Context, userID, walle
 
 func (r *walletRepository) TransferBalance(ctx context.Context, expenseTrx, incomeTrx *models.Transaction) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Lock both wallet rows in deterministic UUID order to avoid TOCTOU races and deadlocks
+		firstID, secondID := expenseTrx.WalletID, incomeTrx.WalletID
+		if firstID.String() > secondID.String() {
+			firstID, secondID = secondID, firstID
+		}
+		var firstWallet, secondWallet models.Wallet
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&firstWallet, "id = ?", firstID).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&secondWallet, "id = ?", secondID).Error; err != nil {
+			return err
+		}
+
+		fromWallet := firstWallet
+		if fromWallet.ID != expenseTrx.WalletID {
+			fromWallet = secondWallet
+		}
+		if fromWallet.Balance < expenseTrx.Amount {
+			return errors.New("insufficient balance")
+		}
+
 		if err := tx.Omit("Category", "User").Create(expenseTrx).Error; err != nil {
 			return err
 		}
